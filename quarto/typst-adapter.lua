@@ -310,7 +310,10 @@ local function table_caption(tbl)
   }
 end
 
--- LaTeX typesets the SVG at 10pt.
+-- LaTeX typesets the SVG at 10pt, on a line as wide as Quarto's Typst text
+-- (6in on us-letter with 1.25in margins) at the 11pt body size.
+local linewidth = "\\setlength{\\linewidth}{394.2pt}\\setlength{\\hsize}{\\linewidth}"
+
 local function exact_latex(div)
   if not div.classes:includes("latex-svg") then
     return nil
@@ -320,14 +323,14 @@ local function exact_latex(div)
     quarto.log.warning("latex-svg: expected one raw LaTeX block")
     return nil
   end
-  local items, message = latex_svg.render({ el.text })
+  local items, message = latex_svg.render({ linewidth .. el.text })
   if not items then
     quarto.log.warning("latex-svg: " .. message)
     return nil
   end
   local svg = items[1].svg:gsub('[\\"]', "\\%0")
   return pandoc.RawBlock("typst",
-    '#context scale(text.size / 10pt * 100%, reflow: true, image(bytes("' .. svg .. '"), format: "svg"))')
+    '#align(center, context scale(text.size / 10pt * 100%, reflow: true, image(bytes("' .. svg .. '"), format: "svg")))')
 end
 
 return {
