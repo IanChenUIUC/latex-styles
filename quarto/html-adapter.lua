@@ -1,4 +1,4 @@
--- Renders what MathJax cannot typeset as inline SVG. List it before target-mathjax.lua.
+-- Renders what MathJax cannot typeset as inline SVG, and other raw LaTeX as HTML. List it before target-mathjax.lua.
 
 if not quarto.doc.is_format("html") then
   return {}
@@ -11,6 +11,9 @@ local environments = { "bnf" }
 
 -- TeX's x-height in pt: sizing in ex matches the SVG to the page font.
 local tex_ex = 4.30554
+
+-- The line of Quarto's Typst text, so a latex-svg div breaks as it does in the PDF.
+local linewidth = "\\setlength{\\linewidth}{394.2pt}\\setlength{\\hsize}{\\linewidth}"
 
 local style = [[
 <style>
@@ -55,6 +58,19 @@ local function render(doc)
   end
 
   local marked = doc:walk({
+    Div = function(el)
+      if not el.classes:includes("latex-svg") then
+        return nil
+      end
+      local raw = el.content[1]
+      if #el.content ~= 1 or raw.t ~= "RawBlock" then
+        quarto.log.warning("latex-svg: expected one raw LaTeX block")
+        return nil
+      end
+      local i = collect(linewidth .. raw.text, "display")
+      return pandoc.Div({}, { ["latex-svg-item"] = tostring(i) })
+    end,
+  }):walk({
     Math = function(el)
       if matches_math(el.text) then
         local source = el.mathtype == "DisplayMath" and "$\\displaystyle " .. el.text .. "$" or "$" .. el.text .. "$"
@@ -79,10 +95,9 @@ local function render(doc)
     return nil
   end
 
-  local function html(i)
+  local function html(i, tag)
     local item, svg = items[i], svgs[i]
     local class = item.kind == "inline" and "latex-svg" or "latex-svg " .. item.kind
-    local tag = item.kind == "block" and "div" or "span"
     local label = item.source:gsub("%s+", " "):gsub("[&'<>]", { ["&"] = "&amp;", ["'"] = "&#39;", ["<"] = "&lt;", [">"] = "&gt;" })
     return string.format("<%s class='%s' role='img' aria-label='%s'>%s</%s>", tag, class, label,
       inline_svg(svg.svg, "s" .. svg.key:sub(1, 8)), tag)
@@ -93,16 +108,38 @@ local function render(doc)
     Span = function(el)
       local i = tonumber(el.attributes["latex-svg-item"])
       if i then
-        return pandoc.RawInline("html", html(i))
+        return pandoc.RawInline("html", html(i, "span"))
       end
     end,
     Div = function(el)
       local i = tonumber(el.attributes["latex-svg-item"])
       if i then
-        return pandoc.RawBlock("html", html(i))
+        return pandoc.RawBlock("html", html(i, "div"))
       end
     end,
   })
 end
 
-return { { Pandoc = render } }
+local function latex_block(el)
+  if el.format ~= "latex" and el.format ~= "tex" then
+    return nil
+  end
+  local blocks = pandoc.read(el.text, "latex").blocks
+  if #blocks == 0 then
+    quarto.log.warning("raw LaTeX dropped: " .. el.text:sub(1, 60))
+  end
+  return blocks
+end
+
+local function latex_inline(el)
+  if el.format ~= "latex" and el.format ~= "tex" then
+    return nil
+  end
+  local inlines = pandoc.utils.blocks_to_inlines(pandoc.read(el.text, "latex").blocks)
+  if #inlines == 0 then
+    quarto.log.warning("raw LaTeX dropped: " .. el.text:sub(1, 60))
+  end
+  return inlines
+end
+
+return { { Pandoc = render }, { RawBlock = latex_block, RawInline = latex_inline } }

@@ -11,6 +11,13 @@ local fixups = {
   ["\\rrbracket"] = "\\mathclose{\\unicode{x27E7}}",
 }
 
+-- MathJax counterpart of the mathtools package that math.sty loads.
+local config = [[
+<script>
+window.MathJax = { loader: { load: ['[tex]/mathtools'] }, tex: { packages: { '[+]': ['mathtools'] } } };
+</script>
+]]
+
 local function expand(el)
   local toks = frontend.tokens(frontend.expand(el.text, el.mathtype == "DisplayMath"))
   for i, tok in ipairs(toks) do
@@ -23,4 +30,5 @@ end
 return {
   { Math = expand },
   { Div = frontend.theorem },
+  { Pandoc = function() quarto.doc.include_text("in-header", config) end },
 }

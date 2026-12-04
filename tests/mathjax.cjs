@@ -5,7 +5,8 @@ const path = require('path');
 
 const root = path.join(__dirname, 'node_modules/mathjax');
 global.MathJax = {
-  loader: { paths: { mathjax: root }, load: ['input/tex', 'output/svg', 'adaptors/liteDOM'], require },
+  loader: { paths: { mathjax: root }, load: ['input/tex', '[tex]/mathtools', 'output/svg', 'adaptors/liteDOM'], require },
+  tex: { packages: { '[+]': ['mathtools'] } },
   output: { font: 'mathjax-newcm' },
   startup: { typeset: false },
 };

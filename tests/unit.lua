@@ -122,11 +122,13 @@ local function html_layout()
     "Inline $\\inferrule{a}{b}$ and $x$.",
     "$$\\inferrule{\\Gamma \\vdash a}{\\Gamma \\vdash b}$$",
     "\\begin{bnf}\n  $x$ : Var ::= a | b\n\\end{bnf}",
+    "::: {.latex-svg}\n\\begin{tabular}{|c|}\n\\hline\n$\\R$ \\\\\n\\hline\n\\end{tabular}\n:::",
   }, "\n\n")
   local doc = pandoc.read(source, "markdown+raw_tex")
   local html = pandoc.write(render(doc), "html")
   equal(count(render(doc), "Math"), 1, "only other math stays math")
-  equal(select(2, html:gsub("<svg", "")), 3, "one SVG per construct")
+  equal(select(2, html:gsub("<svg", "")), 4, "one SVG per construct")
+  check(html:find("<div class='latex-svg display'", 1, true), "a latex-svg div is a centred block", "no display div")
   check(html:find("currentColor", 1, true), "SVG follows the text colour", "no currentColor")
   check(not html:find("#000", 1, true) and not html:find("black", 1, true), "SVG has no fixed colour", "fixed colour")
 
@@ -135,6 +137,29 @@ local function html_layout()
     check(not seen[id], "SVG ids are unique", id)
     seen[id] = true
   end
+end
+
+local function html_layout_errors()
+  local render = harness.filter("html-adapter.lua", "html")[1].Pandoc
+  local function div(...)
+    return pandoc.Pandoc({ pandoc.Div({ ... }, { class = "latex-svg" }) })
+  end
+  check(not pcall(render, div(pandoc.Para({ pandoc.Str("x") }))), "a latex-svg div needs raw LaTeX", "no warning")
+  check(not pcall(render, div(pandoc.RawBlock("latex", "\\undefinedcommand"))), "a LaTeX failure warns", "no warning")
+end
+
+local function html_raw_latex()
+  local filter = harness.filter("html-adapter.lua", "html")[2]
+  local tabular = pandoc.Blocks(filter.RawBlock(pandoc.RawBlock("latex", "\\begin{tabular}{c}\n$\\R$\n\\end{tabular}")))
+  equal(count(pandoc.Pandoc(tabular), "Table"), 1, "a raw LaTeX block converts")
+  equal(filter.RawBlock(pandoc.RawBlock("html", "<hr>")), nil, "other formats pass through")
+  check(not pcall(filter.RawBlock, pandoc.RawBlock("latex", "\\newpage")), "dropped raw LaTeX warns", "no warning")
+
+  local bold = pandoc.Inlines(filter.RawInline(pandoc.RawInline("tex", "\\textbf{$\\R$}")))
+  equal(bold[1].t, "Strong", "inline LaTeX converts")
+  equal(bold[1].content[1].text, "\\R", "math in inline LaTeX stays math")
+  equal(filter.RawInline(pandoc.RawInline("html", "<br>")), nil, "other inline formats pass through")
+  check(not pcall(filter.RawInline, pandoc.RawInline("tex", "\\hfill ")), "dropped inline LaTeX warns", "no warning")
 end
 
 local function svg_cache()
@@ -235,7 +260,8 @@ end
 
 for _, test in ipairs({
   tokens_round_trip, argument_parsing, allowed_commands_pass_through, every_defined_command_expands,
-  expansion_composes, stays_balanced, every_rule_has_a_form, theorems, code_output, html_layout, svg_cache,
+  expansion_composes, stays_balanced, every_rule_has_a_form, theorems, code_output, html_layout,
+  html_layout_errors, html_raw_latex, svg_cache,
   typst_layout, kern_runs, raw_latex, table_captions, exact_latex,
 }) do
   local ok, message = pcall(test)
